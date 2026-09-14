@@ -10,6 +10,15 @@ The plugin groups compatible environmental information into a single
 read-only HomeKit thermostat accessory, keeping Apple Home clear and
 easy to use.
 
+[![Build](https://github.com/fmontant/homebridge-ha-virtual-devices/actions/workflows/build.yml/badge.svg)](https://github.com/fmontant/homebridge-ha-virtual-devices/actions/workflows/build.yml)
+[![npm version](https://img.shields.io/npm/v/homebridge-ha-virtual-devices.svg)](https://www.npmjs.com/package/homebridge-ha-virtual-devices)
+[![Homebridge](https://img.shields.io/badge/Homebridge-2.x-orange)](https://homebridge.io/)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-Compatible-blue)](https://www.home-assistant.io/)
+[![Node.js](https://img.shields.io/badge/Node.js-22+-green)](https://nodejs.org/)
+[![Licence](https://img.shields.io/github/license/fmontant/homebridge-ha-virtual-devices)](LICENSE)
+
+![Homebridge HA Virtual Devices](docs/images/banner.png)
+
 ------------------------------------------------------------------------
 
 ## Overview
@@ -476,16 +485,35 @@ Detailed documentation is available under:
 
 ## Screenshots
 
-Screenshots of Apple Home and the Homebridge administration interface
-are maintained with the project documentation.
+### Apple Home
 
-They illustrate:
+The virtual thermostats appear as native HomeKit accessories in the Apple Home app.
 
--   thermostat-style environmental sensor tiles in Apple Home;
--   the persistent device catalog;
--   device details and preferences;
--   source selection;
--   Matter commissioning.
+![Apple Home](docs/images/apple-home.png)
+
+The information displayed depends on the sensor capabilities and may include:
+
+-   temperature;
+-   humidity;
+-   battery level;
+-   availability status.
+
+### Homebridge interface
+
+The plugin includes an administration interface directly in Homebridge.
+
+It can be used to:
+
+-   browse the device catalog;
+-   search and filter sensors;
+-   manage favorites;
+-   hide or archive devices;
+-   modify device preferences;
+-   view detailed information;
+-   select Home Assistant and/or Matter as sensor sources;
+-   commission compatible Matter sensors.
+
+![Homebridge UI](docs/images/homebridge-ui.png)
 
 ------------------------------------------------------------------------
 
