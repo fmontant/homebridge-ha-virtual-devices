@@ -27,6 +27,16 @@ Future features and planned improvements are documented in **ROADMAP.md**.
 
 ---
 
+## [2.0.2] - 2026-12-28
+
+### Changed
+
+- Added compatibility with Node.js 26 while maintaining support for Node.js 22 and 24.
+- Updated selected dependencies to address security vulnerabilities.
+- Extended GitHub Actions validation to Node.js 26 and introduced a mandatory production dependency security audit.
+
+---
+
 ## [2.0.1] - 2026-09-07
 
 ### Changed
@@ -195,6 +205,16 @@ Future features and planned improvements are documented in **ROADMAP.md**.
 ### Changed
 
 - Décrire les changements inclus dans cette version.
+
+---
+
+## [2.0.2] - 2026-12-28
+
+### Changed
+
+- Ajout de la compatibilité avec Node.js 26, tout en maintenant la prise en charge de Node.js 22 et 24.
+- Mise à jour ciblée de dépendances pour corriger plusieurs vulnérabilités de sécurité.
+- Extension des validations GitHub Actions à Node.js 26 et ajout d'un audit de sécurité obligatoire des dépendances de production.
 
 ---
 
