@@ -123,9 +123,13 @@ export class ClimateAccessory {
     entityId: string,
     available: boolean,
   ): void {
-    this.updateDeviceAvailability(
-      available,
-    );
+    if (
+      entityId === this.device.temperatureEntity
+    ) {
+      this.updateDeviceAvailability(
+        available,
+      );
+    }
 
     if (available) {
       return;

@@ -99,6 +99,16 @@ implements DynamicPlatformPlugin {
   private catalogReloadTimer?:
     NodeJS.Timeout;
 
+  private homeAssistantRetryTimer?:
+    ReturnType<typeof setTimeout>;
+
+  private homeAssistantStateRetryTimer?:
+    ReturnType<typeof setTimeout>;
+
+  private shuttingDown = false;
+
+  private homeAssistantConnectionEpoch = 0;
+
   private matterCommissioningInProgress =
     false;
 
@@ -368,30 +378,39 @@ implements DynamicPlatformPlugin {
       return;
     }
 
-    this.log.info(
-      'Test de connexion à Home Assistant...',
-    );
+    this.accessoryManager
+      .markHomeAssistantUnavailable();
 
-    const connected =
-      await this.homeAssistantClient
-        .testConnection();
+    await this.connectHomeAssistant();
+  }
 
-    if (!connected) {
-      this.log.error(
-        'Impossible de se connecter à Home Assistant',
-      );
-
+  private async connectHomeAssistant():
+    Promise<void> {
+    if (this.shuttingDown) {
       return;
     }
 
-    this.log.info(
-      'Connexion réussie',
-    );
-
     try {
+      this.log.info(
+        'Test de connexion à Home Assistant...',
+      );
+
+      const connected =
+        await this.homeAssistantClient
+          .testConnection();
+
+      if (!connected) {
+        this.scheduleHomeAssistantRetry();
+        return;
+      }
+
       const states =
         await this.homeAssistantClient
           .getStates();
+
+      if (this.shuttingDown) {
+        return;
+      }
 
       this.climateDeviceManager
         .loadInitialStates(
@@ -406,16 +425,201 @@ implements DynamicPlatformPlugin {
         .connect();
     } catch (error) {
       this.log.error(
-        'Impossible de charger les états Home Assistant :',
+        'Initialisation Home Assistant impossible :',
         error instanceof Error
           ? error.message
           : String(error),
       );
+
+      this.scheduleHomeAssistantRetry();
     }
+  }
+
+  private scheduleHomeAssistantRetry():
+    void {
+    if (
+      this.shuttingDown ||
+      this.homeAssistantRetryTimer
+    ) {
+      return;
+    }
+
+    this.log.warn(
+      'Nouvelle tentative Home Assistant dans 5 secondes',
+    );
+
+    this.homeAssistantRetryTimer =
+      setTimeout(
+        () => {
+          this.homeAssistantRetryTimer =
+            undefined;
+
+          void this.connectHomeAssistant();
+        },
+        5000,
+      );
+  }
+
+  private scheduleHomeAssistantStateRetry(
+    expectedEpoch: number,
+  ): void {
+    if (
+      this.shuttingDown ||
+      expectedEpoch !== this.homeAssistantConnectionEpoch ||
+      this.homeAssistantStateRetryTimer
+    ) {
+      return;
+    }
+
+    this.log.warn(
+      'Nouvelle tentative REST Home Assistant dans 5 secondes',
+    );
+
+    this.homeAssistantStateRetryTimer = setTimeout(() => {
+      this.homeAssistantStateRetryTimer = undefined;
+
+      if (
+        this.shuttingDown ||
+        expectedEpoch !== this.homeAssistantConnectionEpoch
+      ) {
+        return;
+      }
+
+      void this.refreshHomeAssistantStates(expectedEpoch);
+    }, 5000);
+  }
+
+  private async refreshHomeAssistantStates(
+    expectedEpoch: number,
+  ): Promise<void> {
+    if (
+      this.shuttingDown ||
+      expectedEpoch !==
+        this.homeAssistantConnectionEpoch
+    ) {
+      return;
+    }
+
+    let states: Awaited<
+      ReturnType<typeof this.homeAssistantClient.getStates>
+    >;
+
+    try {
+      states = await this.homeAssistantClient
+        .getStates();
+    } catch (error) {
+      if (
+        !this.shuttingDown &&
+        expectedEpoch ===
+          this.homeAssistantConnectionEpoch
+      ) {
+        this.log.error(
+          'Rafraîchissement REST Home Assistant impossible :',
+          error instanceof Error
+            ? error.message
+            : String(error),
+        );
+        this.scheduleHomeAssistantStateRetry(expectedEpoch);
+      }
+      return;
+    }
+
+    if (
+      this.shuttingDown ||
+      expectedEpoch !==
+        this.homeAssistantConnectionEpoch
+    ) {
+      return;
+    }
+
+    this.climateDeviceManager
+      .loadInitialStates(
+        states as HomeAssistantState[],
+      );
+
+    const presentEntityIds = new Set(
+      states.map(state => state.entity_id),
+    );
+
+    this.accessoryManager
+      .markMissingHomeAssistantEntities(
+        presentEntityIds,
+      );
+
+    let updated = 0;
+
+    for (const state of states) {
+      const entityId = state.entity_id;
+      const rawValue = state.state;
+
+      if (
+        rawValue === 'unavailable' ||
+        rawValue === 'unknown' ||
+        rawValue.trim() === ''
+      ) {
+        this.accessoryManager
+          .updateAvailability(
+            entityId,
+            false,
+          );
+        continue;
+      }
+
+      const value = Number(rawValue);
+
+      if (!Number.isFinite(value)) {
+        this.accessoryManager
+          .updateAvailability(
+            entityId,
+            false,
+          );
+        continue;
+      }
+
+      const available =
+        this.accessoryManager
+          .updateAvailability(
+            entityId,
+            true,
+          );
+
+      if (!available) {
+        continue;
+      }
+
+      this.accessoryManager
+        .updateEntity(
+          entityId,
+          value,
+          state.attributes?.unit_of_measurement,
+        );
+
+      updated += 1;
+    }
+
+    this.log.info(
+      `${updated} mesures Home Assistant actualisées`,
+    );
   }
 
   private configureWebSocketListeners():
     void {
+    this.homeAssistantWebSocketClient
+      .onDisconnected(() => {
+        this.homeAssistantConnectionEpoch += 1;
+
+        if (this.homeAssistantStateRetryTimer) {
+          clearTimeout(this.homeAssistantStateRetryTimer);
+          this.homeAssistantStateRetryTimer = undefined;
+        }
+
+        this.climateDeviceManager
+          .invalidateInitialStates();
+
+        this.accessoryManager
+          .markHomeAssistantUnavailable();
+      });
+
     this.homeAssistantWebSocketClient
       .onEvent(event => {
         this.eventManager
@@ -463,10 +667,26 @@ implements DynamicPlatformPlugin {
           `${climateEntries.length} entités climatiques détectées`,
         );
 
+        const epoch =
+          this.homeAssistantConnectionEpoch;
+
         void this.registryManager
           .handleEntityRegistry(
             entries,
           )
+          .then(async () => {
+            if (
+              this.shuttingDown ||
+              epoch !==
+                this.homeAssistantConnectionEpoch
+            ) {
+              return;
+            }
+
+            await this.refreshHomeAssistantStates(
+              epoch,
+            );
+          })
           .catch(error => {
             this.log.error(
               'Erreur pendant la synchronisation du catalogue :',
@@ -572,6 +792,18 @@ implements DynamicPlatformPlugin {
     this.api.on(
       'shutdown',
       () => {
+        this.shuttingDown = true;
+
+        if (this.homeAssistantStateRetryTimer) {
+          clearTimeout(this.homeAssistantStateRetryTimer);
+          this.homeAssistantStateRetryTimer = undefined;
+        }
+
+        if (this.homeAssistantRetryTimer) {
+          clearTimeout(this.homeAssistantRetryTimer);
+          this.homeAssistantRetryTimer = undefined;
+        }
+
         if (
           this.catalogReloadTimer
         ) {

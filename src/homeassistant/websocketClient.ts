@@ -67,6 +67,24 @@ export class HomeAssistantWebSocketClient {
 
   private intentionalClose = false;
 
+  private authenticatedCallback?:
+    () => void;
+
+  public onAuthenticated(
+    callback: () => void,
+  ): void {
+    this.authenticatedCallback = callback;
+  }
+
+  private disconnectedCallback?:
+    () => void;
+
+  public onDisconnected(
+    callback: () => void,
+  ): void {
+    this.disconnectedCallback = callback;
+  }
+
   private eventCallback?: (
     event: unknown,
   ) => void;
@@ -152,6 +170,16 @@ export class HomeAssistantWebSocketClient {
   }
 
   public connect(): void {
+    if (
+      this.socket &&
+      this.socket.readyState !== WebSocket.CLOSED
+    ) {
+      this.log.warn(
+        'Connexion WebSocket déjà active ou en cours',
+      );
+      return;
+    }
+
     this.intentionalClose = false;
     this.clearReconnectTimer();
 
@@ -168,10 +196,12 @@ export class HomeAssistantWebSocketClient {
       `Ouverture de la connexion WebSocket vers ${endpoint}`,
     );
 
-    this.socket =
+    const socket =
       new WebSocket(endpoint);
 
-    this.socket.addEventListener(
+    this.socket = socket;
+
+    socket.addEventListener(
       'open',
       () => {
         this.log.info(
@@ -180,14 +210,14 @@ export class HomeAssistantWebSocketClient {
       },
     );
 
-    this.socket.addEventListener(
+    socket.addEventListener(
       'message',
       event => {
         this.handleMessage(event);
       },
     );
 
-    this.socket.addEventListener(
+    socket.addEventListener(
       'error',
       () => {
         this.log.error(
@@ -196,9 +226,13 @@ export class HomeAssistantWebSocketClient {
       },
     );
 
-    this.socket.addEventListener(
+    socket.addEventListener(
       'close',
       () => {
+        if (this.socket !== socket) {
+          return;
+        }
+
         this.log.warn(
           'Connexion WebSocket fermée',
         );
@@ -215,6 +249,7 @@ export class HomeAssistantWebSocketClient {
           return;
         }
 
+        this.disconnectedCallback?.();
         this.scheduleReconnect();
       },
     );
@@ -430,6 +465,7 @@ export class HomeAssistantWebSocketClient {
     );
 
     this.getDeviceRegistry();
+    this.authenticatedCallback?.();
   }
 
   private sendCommand(

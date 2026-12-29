@@ -2,6 +2,9 @@ import type { Logging } from 'homebridge';
 
 import type { ClimateDevice } from '../models/climateDevice.js';
 import {
+  normalizeTemperature,
+} from '../homeassistant/temperatureConverter.js';
+import {
   DisplayNameFormatter,
 } from '../utils/displayNameFormatter.js';
 
@@ -10,6 +13,7 @@ export interface HomeAssistantState {
   state: string;
   attributes?: {
     friendly_name?: unknown;
+    unit_of_measurement?: unknown;
   };
 }
 
@@ -22,20 +26,35 @@ export class ClimateDeviceManager {
     Map<string, string> =
       new Map();
 
+  private readonly temperatureUnits:
+    Map<string, unknown> =
+      new Map();
+
   constructor(
     private readonly log: Logging,
   ) { }
+
+  public invalidateInitialStates(): void {
+    this.initialStates.clear();
+    this.temperatureUnits.clear();
+  }
 
   public loadInitialStates(
     states: HomeAssistantState[],
   ): void {
     this.initialStates.clear();
     this.friendlyNames.clear();
+    this.temperatureUnits.clear();
 
     for (const state of states) {
       this.initialStates.set(
         state.entity_id,
         state.state,
+      );
+
+      this.temperatureUnits.set(
+        state.entity_id,
+        state.attributes?.unit_of_measurement,
       );
 
       const friendlyName =
@@ -86,8 +105,14 @@ export class ClimateDeviceManager {
       batteryEntity:
         device.batteryEntity,
 
+      supportsHumidity:
+        device.supportsHumidity,
+
+      supportsBattery:
+        device.supportsBattery,
+
       temperature:
-        this.readNumericState(
+        this.readTemperatureState(
           device.temperatureEntity,
         ),
 
@@ -139,6 +164,22 @@ export class ClimateDeviceManager {
       state !== undefined &&
       state !== 'unavailable' &&
       state !== 'unknown'
+    );
+  }
+
+  private readTemperatureState(
+    entityId: string,
+  ): number | undefined {
+    const value =
+      this.readNumericState(entityId);
+
+    if (value === undefined) {
+      return undefined;
+    }
+
+    return normalizeTemperature(
+      value,
+      this.temperatureUnits.get(entityId),
     );
   }
 
