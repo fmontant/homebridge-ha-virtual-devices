@@ -549,16 +549,6 @@ export class AccessoryManager {
         continue;
       }
 
-      service.updateCharacteristic(
-        characteristic.StatusActive,
-        false,
-      );
-
-      service.updateCharacteristic(
-        characteristic.StatusFault,
-        characteristic.StatusFault.GENERAL_FAULT,
-      );
-
       const error =
         new this.api.hap.HapStatusError(
           this.api.hap.HAPStatus
