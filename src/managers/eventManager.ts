@@ -8,6 +8,9 @@ interface HomeAssistantStateChangedEvent {
       entity_id?: string;
       new_state?: {
         state?: string;
+        attributes?: {
+          unit_of_measurement?: unknown;
+        };
       } | null;
     };
   };
@@ -63,6 +66,11 @@ export class EventManager {
       return;
     }
 
+    const unit =
+      message.event?.data
+        ?.new_state?.attributes
+        ?.unit_of_measurement;
+
     const value =
       Number(rawState);
 
@@ -86,6 +94,7 @@ export class EventManager {
         .updateEntity(
           entityId,
           value,
+          unit,
         );
 
     if (!updated) {

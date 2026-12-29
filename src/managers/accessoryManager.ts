@@ -11,6 +11,9 @@ import type {
 import {
   DisplayNameFormatter,
 } from '../utils/displayNameFormatter.js';
+import {
+  normalizeTemperature,
+} from '../homeassistant/temperatureConverter.js';
 
 import {
   CatalogDeviceState,
@@ -468,6 +471,109 @@ export class AccessoryManager {
     return true;
   }
 
+  public markMissingHomeAssistantEntities(
+    presentEntityIds: ReadonlySet<string>,
+  ): void {
+    let count = 0;
+
+    for (const accessory of this.accessories.values()) {
+      const device =
+        accessory.context.device as
+          ClimateDevice | undefined;
+
+      if (
+        !device ||
+        device.source === 'matter' ||
+        (
+          device.source !== 'home-assistant' &&
+          typeof device.temperatureEntity !== 'string'
+        )
+      ) {
+        continue;
+      }
+
+      for (const entityId of [
+        device.temperatureEntity,
+        device.humidityEntity,
+        device.batteryEntity,
+      ]) {
+        if (
+          typeof entityId !== 'string' ||
+          presentEntityIds.has(entityId)
+        ) {
+          continue;
+        }
+
+        if (this.updateAvailability(entityId, false)) {
+          count += 1;
+        }
+      }
+    }
+
+    if (count > 0) {
+      this.log.warn(
+        `${count} entités Home Assistant absentes de la réponse REST`,
+      );
+    }
+  }
+
+  public markHomeAssistantUnavailable():
+    void {
+    let count = 0;
+
+    const characteristic =
+      this.api.hap.Characteristic;
+
+    for (const accessory of this.accessories.values()) {
+      const device =
+        accessory.context.device as
+          ClimateDevice | undefined;
+
+      if (
+        !device ||
+        device.source === 'matter' ||
+        (
+          device.source !== 'home-assistant' &&
+          typeof device.temperatureEntity !== 'string'
+        )
+      ) {
+        continue;
+      }
+
+      const service =
+        accessory.getService(
+          this.api.hap.Service.Thermostat,
+        );
+
+      if (!service) {
+        continue;
+      }
+
+      const error =
+        new this.api.hap.HapStatusError(
+          this.api.hap.HAPStatus
+            .SERVICE_COMMUNICATION_FAILURE,
+        );
+
+      for (const type of [
+        characteristic.CurrentTemperature,
+        characteristic.CurrentRelativeHumidity,
+        characteristic.BatteryLevel,
+      ]) {
+        if (service.testCharacteristic(type)) {
+          service.getCharacteristic(type)
+            .updateValue(error);
+        }
+      }
+
+      count += 1;
+    }
+
+    this.log.warn(
+      `${count} accessoires Home Assistant marqués indisponibles`,
+    );
+  }
+
   public updateTemperature(
     deviceId: string,
     value: number,
@@ -525,6 +631,7 @@ export class AccessoryManager {
   public updateEntity(
     entityId: string,
     value: number,
+    unit?: unknown,
   ): boolean {
     const accessory =
       this.entityIndex.getAccessory(
@@ -535,9 +642,27 @@ export class AccessoryManager {
       return false;
     }
 
+    const deviceId =
+      this.entityIndex.getDeviceId(entityId);
+
+    const device = deviceId
+      ? this.accessories
+        .get(this.getClimateAccessoryUUID(deviceId))
+        ?.context.device as ClimateDevice | undefined
+      : undefined;
+
+    const normalizedValue =
+      device?.temperatureEntity === entityId
+        ? normalizeTemperature(value, unit)
+        : value;
+
+    if (normalizedValue === undefined) {
+      return false;
+    }
+
     accessory.updateEntity(
       entityId,
-      value,
+      normalizedValue,
     );
 
     return true;
@@ -569,19 +694,25 @@ export class AccessoryManager {
       available,
     );
 
-    void this.catalogManager
-      .setAvailability(
-        deviceId,
-        available,
-      )
-      .catch(error => {
-        this.log.error(
-          `Impossible de mettre à jour la disponibilité de ${deviceId} :`,
-          error instanceof Error
-            ? error.message
-            : String(error),
-        );
-      });
+    const device = this.accessories
+      .get(this.getClimateAccessoryUUID(deviceId))
+      ?.context.device as ClimateDevice | undefined;
+
+    if (device?.temperatureEntity === entityId) {
+      void this.catalogManager
+        .setAvailability(
+          deviceId,
+          available,
+        )
+        .catch(error => {
+          this.log.error(
+            `Impossible de mettre à jour la disponibilité de ${deviceId} :`,
+            error instanceof Error
+              ? error.message
+              : String(error),
+          );
+        });
+    }
 
     return true;
   }

@@ -100,32 +100,44 @@ export class ClimateAccessory {
   public updateDeviceAvailability(
     available: boolean,
   ): void {
-    this.thermostatService
-      .updateCharacteristic(
-        this.platform.Characteristic
-          .StatusActive,
-        available,
+    if (available) {
+      return;
+    }
+
+    const error =
+      new this.platform.api.hap.HapStatusError(
+        this.platform.api.hap.HAPStatus
+          .SERVICE_COMMUNICATION_FAILURE,
       );
 
-    this.thermostatService
-      .updateCharacteristic(
-        this.platform.Characteristic
-          .StatusFault,
-        available
-          ? this.platform.Characteristic
-            .StatusFault.NO_FAULT
-          : this.platform.Characteristic
-            .StatusFault.GENERAL_FAULT,
-      );
+    for (const characteristic of [
+      this.platform.Characteristic.CurrentTemperature,
+      this.platform.Characteristic.CurrentRelativeHumidity,
+      this.platform.Characteristic.BatteryLevel,
+    ]) {
+      if (
+        this.thermostatService.testCharacteristic(
+          characteristic,
+        )
+      ) {
+        this.thermostatService
+          .getCharacteristic(characteristic)
+          .updateValue(error);
+      }
+    }
   }
 
   public updateAvailability(
     entityId: string,
     available: boolean,
   ): void {
-    this.updateDeviceAvailability(
-      available,
-    );
+    if (
+      entityId === this.device.temperatureEntity
+    ) {
+      this.updateDeviceAvailability(
+        available,
+      );
+    }
 
     if (available) {
       return;
@@ -381,11 +393,6 @@ export class ClimateAccessory {
       )
       .setCharacteristic(
         this.platform.Characteristic
-          .ConfiguredName,
-        this.device.name,
-      )
-      .setCharacteristic(
-        this.platform.Characteristic
           .CurrentHeatingCoolingState,
         this.platform.Characteristic
           .CurrentHeatingCoolingState.OFF,
@@ -406,17 +413,6 @@ export class ClimateAccessory {
           .TemperatureDisplayUnits,
         this.platform.Characteristic
           .TemperatureDisplayUnits.CELSIUS,
-      )
-      .setCharacteristic(
-        this.platform.Characteristic
-          .StatusActive,
-        true,
-      )
-      .setCharacteristic(
-        this.platform.Characteristic
-          .StatusFault,
-        this.platform.Characteristic
-          .StatusFault.NO_FAULT,
       );
 
     this.configureHumidityCharacteristic(
