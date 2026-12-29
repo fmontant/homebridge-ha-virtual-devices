@@ -1,6 +1,6 @@
 # Homebridge HA Virtual Devices
 
-> Expose les capteurs environnementaux de Home Assistant sous forme d'accessoires HomeKit natifs via Homebridge.
+> Regroupe les capteurs environnementaux issus de Home Assistant et de Matter dans des accessoires HomeKit natifs via Homebridge.
 
 [![Build](https://github.com/fmontant/homebridge-ha-virtual-devices/actions/workflows/build.yml/badge.svg)](https://github.com/fmontant/homebridge-ha-virtual-devices/actions/workflows/build.yml)
 [![npm version](https://img.shields.io/npm/v/homebridge-ha-virtual-devices.svg)](https://www.npmjs.com/package/homebridge-ha-virtual-devices)
@@ -18,7 +18,7 @@
 
 Apple Maison permet d'afficher les capteurs de température, mais leur présentation reste limitée et ils sont souvent difficiles à identifier au sein de l'application.
 
-Ce plugin transforme chaque capteur environnemental Home Assistant en un thermostat HomeKit en lecture seule, offrant une expérience utilisateur plus claire et plus cohérente.
+Ce plugin exploite les capteurs environnementaux provenant de Home Assistant, de Matter ou des deux sources simultanément. Il regroupe leurs informations compatibles dans des thermostats HomeKit en lecture seule, pour une présentation plus claire dans Apple Maison.
 
 Chaque accessoire affiche :
 
@@ -37,16 +37,18 @@ Les accessoires sont strictement destinés à la consultation des informations e
 
 ### Découverte automatique
 
-- Découverte automatique des capteurs environnementaux compatibles dans Home Assistant.
-- Création automatique des accessoires HomeKit correspondants.
-- Synchronisation continue des appareils découverts.
+- Découverte des capteurs environnementaux compatibles depuis Home Assistant.
+- Intégration directe de capteurs Matter compatibles, sans dépendance obligatoire à Home Assistant.
+- Utilisation indépendante ou simultanée des deux sources.
+- Création des accessoires HomeKit correspondants et synchronisation des appareils.
 
 ### Synchronisation en temps réel
 
-- Communication via l'API WebSocket de Home Assistant.
-- Mise à jour immédiate des changements d'état.
-- Détection des capteurs indisponibles.
-- Reconnexion automatique après une perte de connexion.
+- Communication avec Home Assistant via son API WebSocket.
+- Réception des mises à jour des capteurs Matter intégrés.
+- Actualisation des informations publiées dans HomeKit.
+- Détection des capteurs Home Assistant indisponibles.
+- Reconnexion automatique à Home Assistant après une perte de connexion.
 
 ### Catalogue persistant
 
@@ -153,81 +155,129 @@ sudo npm install -g homebridge-ha-virtual-devices
 
 ## Configuration
 
-Après l'installation :
+Depuis la version 2.0, Home Assistant et Matter peuvent être activés indépendamment ou simultanément. Au moins une source doit être activée.
 
-1. Ouvrir les paramètres du plugin dans Homebridge.
-2. Renseigner l'URL de Home Assistant.
-3. Renseigner un jeton d'accès longue durée (Long-Lived Access Token).
-4. Enregistrer la configuration.
-5. Redémarrer Homebridge.
+### Home Assistant uniquement
 
-Le plugin découvre automatiquement les capteurs compatibles.
-
-Aucune configuration manuelle des appareils n'est nécessaire.
-
----
-
-## Exemple de configuration
+Ce mode conserve le fonctionnement historique du plugin.
 
 ```json
 {
   "platform": "HAVirtualDevices",
   "name": "HA Virtual Devices",
+  "homeAssistantEnabled": true,
+  "matterEnabled": false,
   "haUrl": "http://homeassistant.local:8123",
   "token": "YOUR_LONG_LIVED_ACCESS_TOKEN"
 }
 ```
 
----
+### Matter uniquement
 
-## Paramètres de configuration
+Home Assistant n'est pas nécessaire dans ce mode.
+
+```json
+{
+  "platform": "HAVirtualDevices",
+  "name": "HA Virtual Devices",
+  "homeAssistantEnabled": false,
+  "matterEnabled": true
+}
+```
+
+Après enregistrement, les capteurs Matter compatibles peuvent être ajoutés depuis l'interface du plugin.
+
+Pour partager un capteur déjà installé dans Apple Maison :
+
+1. Ouvrir les réglages du capteur dans Apple Maison.
+2. Choisir l'option d'activation du mode jumelage.
+3. Récupérer le nouveau code de partage Matter.
+4. Activer Matter dans la configuration du plugin.
+5. Saisir le code dans le panneau d'ajout d'un capteur Matter.
+6. Valider l'ajout du capteur.
+
+### Home Assistant et Matter simultanément
+
+```json
+{
+  "platform": "HAVirtualDevices",
+  "name": "HA Virtual Devices",
+  "homeAssistantEnabled": true,
+  "matterEnabled": true,
+  "haUrl": "http://homeassistant.local:8123",
+  "token": "YOUR_LONG_LIVED_ACCESS_TOKEN"
+}
+```
+
+Les capteurs des deux sources coexistent dans le catalogue. Un même capteur physique n'est pas automatiquement fusionné lorsqu'il est découvert par les deux sources.
+
+### Paramètres de configuration
 
 | Paramètre | Obligatoire | Description |
 |-----------|-------------|-------------|
-| name | Oui | Nom de la plateforme affiché dans Homebridge |
-| haUrl | Oui | URL complète de Home Assistant |
-| token | Oui | Jeton d'accès longue durée Home Assistant |
-| ignoredDevices | Non | Noms ou identifiants Home Assistant des appareils qui ne doivent pas être publiés dans HomeKit |
-| debug | Non | Active les journaux détaillés de Homebridge |
+| `name` | Oui | Nom de la plateforme dans Homebridge |
+| `homeAssistantEnabled` | Non | Active Home Assistant, activé par défaut |
+| `matterEnabled` | Non | Active Matter, désactivé par défaut |
+| `haUrl` | Si Home Assistant est activé | Adresse de Home Assistant |
+| `token` | Si Home Assistant est activé | Jeton d'accès longue durée |
+| `ignoredDevices` | Non | Appareils Home Assistant à ignorer |
+| `debug` | Non | Active les journaux détaillés |
 
 ---
 
 ## Appareils pris en charge
 
-Le plugin détecte automatiquement les entités Home Assistant suivantes lorsqu'elles sont disponibles :
+Le plugin exploite les capteurs environnementaux compatibles provenant de deux sources indépendantes :
 
-| Type | Pris en charge |
-|-------|----------------|
-| Température | ✅ |
-| Humidité | ✅ |
-| Batterie | ✅ |
+- **Home Assistant** : découverte des capteurs intégrés dans Home Assistant.
+- **Matter** : intégration directe des capteurs Matter compatibles après leur association au plugin.
 
-Chaque appareil est exposé sous forme d'un thermostat HomeKit en lecture seule.
+Les informations suivantes peuvent être exploitées lorsqu'elles sont disponibles :
 
-Les informations affichées dépendent des entités disponibles dans Home Assistant.
+| Information | Prise en charge |
+|-------------|-----------------|
+| Température | Oui |
+| Humidité relative | Oui |
+| Niveau de batterie | Oui |
+
+Les informations compatibles d'un appareil sont regroupées dans un accessoire HomeKit de type thermostat, en lecture seule.
+
+Les données disponibles dépendent des capacités du capteur et des informations fournies par sa source.
+
+Un capteur physique découvert par Home Assistant et Matter peut apparaître deux fois dans le catalogue. La version 2.0 ne fusionne pas automatiquement les appareils issus des deux sources.
 
 ---
 
 ## Architecture
 
 ```text
-                    Home Assistant
-                           │
-                  API WebSocket
-                           │
-                           ▼
-        Homebridge HA Virtual Devices
-                           │
-            Gestionnaire d'appareils
-                           │
-                           ▼
-               Accessoires HomeKit
-                           │
-                           ▼
-                    Apple Maison
+       Home Assistant                 Capteurs Matter
+             |                              |
+        API WebSocket                 Protocole Matter
+             |                              |
+             v                              v
+   Fournisseur Home Assistant       Fournisseur Matter
+             |                              |
+             +--------------+---------------+
+                            |
+                            v
+                    Catalogue commun
+                            |
+                            v
+                 Gestion des accessoires
+                            |
+                            v
+                 Thermostats HomeKit
+                            |
+                            v
+                      Apple Maison
 ```
 
-Le plugin surveille les changements d'état des capteurs Home Assistant et met automatiquement à jour les accessoires HomeKit correspondants.
+Les fournisseurs Home Assistant et Matter alimentent le même catalogue persistant.
+
+Les mises à jour reçues depuis les sources actives sont transmises aux accessoires HomeKit correspondants.
+
+Le plugin peut fonctionner avec Home Assistant uniquement, Matter uniquement, ou les deux sources simultanément.
 
 ---
 
@@ -328,11 +378,11 @@ Prise en charge de nouvelles entités Home Assistant, notamment :
 
 ### Long terme
 
-#### Intégration native à l'écosystème
+#### Évolution de l'intégration Matter et HomeKit
 
-Étudier les possibilités de réduire la dépendance à Home Assistant en exploitant, lorsque cela est techniquement possible, les informations déjà disponibles via Apple Maison et Matter.
+Depuis la version 2.0, le plugin prend en charge directement les capteurs Matter compatibles, indépendamment de Home Assistant.
 
-L'objectif à long terme est de simplifier l'installation tout en conservant une expérience HomeKit entièrement native.
+Les évolutions futures pourront porter sur l'élargissement des appareils compatibles, la simplification de leur configuration et l'amélioration de leur intégration dans Apple Maison.
 
 #### Pérennité du projet
 
@@ -365,7 +415,8 @@ Lors d'un signalement de problème, merci de préciser :
 
 - la version de Homebridge ;
 - la version de Node.js ;
-- la version de Home Assistant ;
+- la version de Home Assistant, si cette source est utilisée ;
+- le modèle du capteur et les informations d'association Matter, si cette source est utilisée ;
 - la version du plugin ;
 - les journaux (logs) pertinents ;
 - les étapes permettant de reproduire le problème.
@@ -388,6 +439,8 @@ Un grand merci :
 
 - à la communauté Homebridge ;
 - à la communauté Home Assistant ;
+- à la communauté Matter ;
+- à l'équipe Homebridge pour la certification du plugin ;
 - à toutes les personnes qui testent les nouvelles versions ;
 - à toutes celles et ceux qui signalent des problèmes et proposent des améliorations.
 
