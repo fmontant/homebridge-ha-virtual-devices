@@ -27,6 +27,18 @@ Future features and planned improvements are documented in **ROADMAP.md**.
 
 ---
 
+## [2.0.3] - 2026-12-29
+
+### Changed
+
+- Fixed Home Assistant connection recovery after startup failures and disconnections.
+- Marked Home Assistant sensors unavailable during connection loss and refreshed readings after reconnection.
+- Preserved humidity and battery information in HomeKit thermostats.
+- Fixed Fahrenheit-to-Celsius conversion for initial readings and live updates.
+- Removed unsupported thermostat HAP characteristics to prevent Homebridge warnings.
+
+---
+
 ## [2.0.2] - 2026-12-28
 
 ### Changed
@@ -205,6 +217,18 @@ Future features and planned improvements are documented in **ROADMAP.md**.
 ### Changed
 
 - Décrire les changements inclus dans cette version.
+
+---
+
+## [2.0.3] - 2026-12-29
+
+### Changed
+
+- Correction de la reconnexion à Home Assistant après un échec au démarrage ou une déconnexion.
+- Signalement des capteurs Home Assistant comme indisponibles pendant une déconnexion et actualisation des mesures après reconnexion.
+- Conservation des informations d’humidité et de batterie dans les thermostats HomeKit.
+- Correction de la conversion Fahrenheit vers Celsius pour les mesures initiales et les mises à jour.
+- Suppression des caractéristiques HAP non prises en charge pour éviter les avertissements Homebridge.
 
 ---
 
